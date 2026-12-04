@@ -118,7 +118,60 @@ const NS=38,SH=4; // 4:00 to 23:00 in 30-min slots
 let S=null;try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
 if(!S||!S.days)S={projects:[{id:'p1',name:'Personnel',color:COLS[3]},{id:'p2',name:'Travail',color:COLS[1]}],days:{}};
 if(!S.board)S.board={cols:[{name:'Cours 1',items:[],note:''},{name:'Autres',items:[],note:''}]};
-const save=()=>{try{localStorage.setItem(K,JSON.stringify(S,(k,v)=>k==='_del'?undefined:v))}catch(e){}};
+const clean=o=>JSON.parse(JSON.stringify(o,(k,v)=>k==='_del'?undefined:v));
+const store=()=>{try{localStorage.setItem(K,JSON.stringify(clean(S)))}catch(e){}};
+let pt;const save=()=>{S.updatedAt=Date.now();store();if(signed()){C.dirty=true;csave();clearTimeout(pt);pt=setTimeout(sync,1500)}};
+/* ---- sync (Supabase, offline-first) ---- */
+const SK='planner.sync';let C={};try{C=JSON.parse(localStorage.getItem(SK))||{}}catch(e){}
+const csave=()=>{try{localStorage.setItem(SK,JSON.stringify(C))}catch(e){}};
+const signed=()=>!!(C.rt&&C.uid);let syncTxt='',busy=false;
+const setSync=t=>{syncTxt=t;document.querySelectorAll('.syncst').forEach(e=>e.textContent=t)};
+async function api(path,opt={},auth=true){
+  const h={apikey:C.key,'Content-Type':'application/json',...(opt.headers||{})};
+  if(auth){await fresh();h.Authorization='Bearer '+C.at}
+  const r=await fetch(C.url.replace(/\/+$/,'')+path,{...opt,headers:h});
+  if(!r.ok){let m='';try{const j=await r.json();m=j.msg||j.message||j.error_description||''}catch(e){}throw Object.assign(new Error(m||'HTTP '+r.status),{status:r.status})}
+  const t=await r.text();return t?JSON.parse(t):null}
+function setTok(j){C.at=j.access_token;C.rt=j.refresh_token;C.exp=Date.now()+(j.expires_in||3600)*1000;if(j.user){C.uid=j.user.id;C.email=j.user.email||C.email}csave()}
+async function fresh(){if(C.at&&C.exp-Date.now()>60000)return;try{setTok(await api('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:C.rt})},false))}catch(e){if(e.status===400||e.status===401){C.rt=null;csave()}throw e}}
+const isEmpty=o=>!Object.values(o.days||{}).some(d=>d.tasks?.length||d.blocks?.length||d.notes||d.goals?.some(Boolean))&&!(o.board?.cols||[]).some(c=>c.items.length||c.note);
+function merge(a,b){const[n,o]=(a.updatedAt||0)>=(b.updatedAt||0)?[a,b]:[b,a],r=clean(n);
+  for(const k in o.days){const x=o.days[k],y=r.days[k];if(!y){r.days[k]=x;continue}
+    for(const t of x.tasks||[])if(t.text.trim()&&!y.tasks.some(u=>u.text.trim()===t.text.trim()))y.tasks.push(t);
+    y.goals=y.goals.map((g,i)=>g||x.goals?.[i]||'');for(const h in x.sn||{})if(!y.sn[h])y.sn[h]=x.sn[h];
+    if(x.notes&&!y.notes.includes(x.notes))y.notes=y.notes?y.notes+'\n'+x.notes:x.notes;
+    for(const bl of x.blocks||[])if(!y.blocks.some(z=>bl.start<z.start+z.len&&z.start<bl.start+bl.len))y.blocks.push(bl)}
+  for(const p of o.projects)if(!r.projects.some(q=>q.id===p.id))r.projects.push(p);
+  r.board=r.board||{cols:[]};for(const c of o.board?.cols||[]){const m=r.board.cols.find(x=>x.name.trim().toLowerCase()===c.name.trim().toLowerCase());if(!m){r.board.cols.push(c);continue}for(const t of c.items)if(t.text.trim()&&!m.items.some(u=>u.text.trim()===t.text.trim()))m.items.push(t);if(c.note&&!m.note.includes(c.note))m.note=m.note?m.note+'\n'+c.note:c.note}
+  r.updatedAt=Date.now();return r}
+async function push(){S.updatedAt=S.updatedAt||Date.now();await api('/rest/v1/planner',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:C.uid,data:clean(S),updated_at:new Date().toISOString()})});C.dirty=false;C.seen=S.updatedAt}
+const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
+async function sync(){
+  if(!signed())return setSync('');if(!navigator.onLine)return setSync('Hors ligne');if(busy)return;busy=true;setSync('Synchronisation…');
+  try{const rows=await api(`/rest/v1/planner?select=data&user_id=eq.${C.uid}`),R=rows?.[0]?.data;let changed=false;
+    if(!R){await push()}
+    else if(C.first){C.first=false;try{localStorage.setItem(K+'.avant-synchro',JSON.stringify(clean(S)))}catch(e){}
+      S=isEmpty(S)?R:merge(S,R);changed=true;store();await push()}
+    else if((R.updatedAt||0)>(C.seen||0)){if(C.dirty){S=merge(S,R);store();await push()}else{S=R;C.seen=R.updatedAt;store()}changed=true}
+    else if(C.dirty)await push();
+    if(!S.board)S.board={cols:[]};csave();if(changed&&ov.hidden&&!typing())route();
+    setSync('Synchronisé à '+new Date().toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))
+  }catch(e){setSync(signed()?'Erreur de synchro':'Reconnexion nécessaire');console.warn(e)}
+  busy=false}
+function syncHTML(){
+  if(signed())return `<p style="margin:0;font-size:14px">Connecté : <b>${esc(C.email)}</b></p><p class="syncst" style="margin:4px 0 0;font-size:13px;color:var(--mut)">${esc(syncTxt)}</p><div class="row"><button data-act="syncnow">Synchroniser</button><button data-act="signout">Se déconnecter</button></div>`;
+  return `<p style="font-size:13px;color:var(--mut);margin:0">Synchronise l'iPad et le Mac via votre projet Supabase gratuit.</p>
+  <label>URL du projet<input type="text" id="su" value="${esc(C.url||'')}" placeholder="https://xxxx.supabase.co" autocapitalize="off" autocorrect="off"></label>
+  <label>Clé publique (anon / publishable)<input type="text" id="sk" value="${esc(C.key||'')}" autocapitalize="off" autocorrect="off"></label>
+  <label>E-mail<input type="text" id="se" inputmode="email" value="${esc(C.email||'')}" autocapitalize="off"></label>
+  <div class="row"><button data-act="sendcode">Recevoir un code</button></div>
+  ${C.sent?`<label>Code reçu par e-mail<input type="text" id="sc" inputmode="numeric" autocomplete="one-time-code"></label><div class="row"><button class="pri" data-act="verify">Valider</button></div>`:''}`}
+async function sendCode(){C.url=$('#su').value.trim();C.key=$('#sk').value.trim();C.email=$('#se').value.trim();csave();
+  if(!/^https?:\/\//.test(C.url)||!C.key||!C.email.includes('@'))return toast('Remplissez les trois champs');
+  try{await api('/auth/v1/otp',{method:'POST',body:JSON.stringify({email:C.email,create_user:true})},false);C.sent=true;csave();toast('Code envoyé');openProjects()}catch(e){toast('Erreur : '+e.message)}}
+async function verify(){const code=($('#sc').value||'').replace(/\s/g,'');if(!code)return;
+  try{setTok(await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',email:C.email,token:code})},false));C.sent=false;C.first=true;csave();toast('Connecté');ov.hidden=true;await sync();route()}catch(e){toast('Code refusé : '+e.message)}}
+
 const $=s=>document.querySelector(s),app=$('#app'),ov=$('#ov'),sh=$('#sheet');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
@@ -145,7 +198,7 @@ function calView(){
     cells+=`<div class="dc ${d.getMonth()!==m?'out':''} ${k===t?'today':''}" data-open="${k}"><b>${d.getDate()}</b><ul>${ts.slice(0,5).map(([x,j])=>`<li class="${x.done?'done':''}"><button class="ck" data-ck="${k}|${j}" aria-label="Cocher">${x.done?'✓':''}</button><span style="--c:${pc(x.proj)||'transparent'}">${esc(x.text)}</span></li>`).join('')}</ul>${ts.length>5?`<div class="more">+${ts.length-5} autres</div>`:''}</div>`;
   }
   const title=cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
-  app.innerHTML=`<div class="top"><h1>${title}</h1><div class="nav"><button data-act="prev" aria-label="Mois précédent">‹</button><button data-act="today">Aujourd'hui</button><button data-act="next" aria-label="Mois suivant">›</button><button data-act="projects">Projets &amp; sauvegarde</button></div></div>
+  app.innerHTML=`<div class="top"><h1>${title}</h1><div class="nav"><button data-act="prev" aria-label="Mois précédent">‹</button><button data-act="today">Aujourd'hui</button><button data-act="next" aria-label="Mois suivant">›</button><button data-act="projects">Réglages</button></div></div><div class="syncst" style="font-size:12px;color:var(--mut);margin:-8px 0 10px">${esc(syncTxt)}</div>
   ${nag()}<div class="grid">${WD.map(w=>`<div class="wd">${w}</div>`).join('')}${cells}</div>`;
 }
 
@@ -212,7 +265,8 @@ document.addEventListener('change',e=>{if(e.target.id!=='rf')return;const fl=e.t
 function openProjects(){
   sh.innerHTML=`<h2>Projets</h2>${S.projects.map((p,i)=>`<div class="pr"><input type="text" data-pn="${i}" value="${esc(p.name)}" aria-label="Nom du projet"><div class="sw">${COLS.map(c=>`<button style="--c:${c}" class="${c===p.color?'on':''}" data-pc="${i}|${c}" aria-label="Couleur"></button>`).join('')}<button class="x" data-pdel="${i}" aria-label="Supprimer">×</button></div></div>`).join('')}
   <div class="row"><button data-act="addproj">+ Nouveau projet</button><button class="pri" data-act="close">OK</button></div>
-  <h2 style="margin-top:18px">Sauvegarde</h2><p style="font-size:14px;color:var(--mut);margin:0">Les données restent sur cet appareil. Copiez-les de temps en temps pour garder une sauvegarde.</p>
+  <h2 style="margin-top:18px">Synchronisation</h2>${syncHTML()}
+  <h2 style="margin-top:18px">Sauvegarde</h2><p style="font-size:14px;color:var(--mut);margin:0">Un fichier de sauvegarde reste utile, même avec la synchro.</p>
   <div class="row"><button class="pri" data-act="backup">Enregistrer une sauvegarde</button><button data-act="copy">Copier le texte</button></div>
   <p style="font-size:13px;color:var(--mut);margin:8px 0 0">${S.lastBackup?'Dernière sauvegarde : '+parse(S.lastBackup).toLocaleDateString('fr-FR'):'Aucune sauvegarde pour l\'instant.'}</p>
   <label>Restaurer depuis un fichier<input type="file" id="rf" accept=".json,application/json"></label>
@@ -247,6 +301,10 @@ document.addEventListener('click',e=>{
     case 'back2':go('');break;
     case 'addcol':S.board.cols.push({name:'',items:[],note:''});save();boardView();document.querySelector(`[data-cn="${S.board.cols.length-1}"]`)?.focus();break;
     case 'projects':openProjects();break;
+    case 'sendcode':sendCode();break;
+    case 'verify':verify();break;
+    case 'syncnow':sync();break;
+    case 'signout':C={url:C.url,key:C.key,email:C.email};csave();setSync('');openProjects();toast('Déconnecté (les données restent sur l’appareil)');break;
     case 'addproj':S.projects.push({id:'p'+Date.now(),name:'Nouveau projet',color:COLS[S.projects.length%COLS.length]});save();openProjects();break;
     case 'close':ov.hidden=true;route();break;
     case 'backup':backup();break;
@@ -277,6 +335,7 @@ document.addEventListener('keydown',e=>{
 ov.addEventListener('click',e=>{if(e.target===ov){ov.hidden=true;route()}});
 window.addEventListener('hashchange',route);
 route();
+sync();addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});setInterval(()=>{if(document.visibilityState==='visible')sync()},120000);
 try{navigator.storage?.persist?.()}catch(e){}
 try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
 }
