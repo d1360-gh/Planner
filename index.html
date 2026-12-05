@@ -165,12 +165,20 @@ function syncHTML(){
   <label>Clé publique (anon / publishable)<input type="text" id="sk" value="${esc(C.key||'')}" autocapitalize="off" autocorrect="off"></label>
   <label>E-mail<input type="text" id="se" inputmode="email" value="${esc(C.email||'')}" autocapitalize="off"></label>
   <div class="row"><button data-act="sendcode">Recevoir un code</button></div>
-  ${C.sent?`<label>Code reçu par e-mail<input type="text" id="sc" inputmode="numeric" autocomplete="one-time-code"></label><div class="row"><button class="pri" data-act="verify">Valider</button></div>`:''}`}
+  ${C.sent?`<p style="font-size:13px;color:var(--mut);margin:12px 0 0">Dans l'e-mail, <b>n'ouvrez pas</b> le lien : appuyez longuement sur « Sign in » (clic droit sur Mac), choisissez « Copier le lien », puis collez-le ici.</p><label>Lien de l'e-mail<input type="text" id="sc" autocapitalize="off" autocorrect="off" placeholder="https://…supabase.co/auth/v1/verify?token=…"></label><div class="row"><button class="pri" data-act="verify">Valider</button></div>`:''}`}
 async function sendCode(){C.url=$('#su').value.trim();C.key=$('#sk').value.trim();C.email=$('#se').value.trim();csave();
   if(!/^https?:\/\//.test(C.url)||!C.key||!C.email.includes('@'))return toast('Remplissez les trois champs');
-  try{await api('/auth/v1/otp',{method:'POST',body:JSON.stringify({email:C.email,create_user:true})},false);C.sent=true;csave();toast('Code envoyé');openProjects()}catch(e){toast('Erreur : '+e.message)}}
-async function verify(){const code=($('#sc').value||'').replace(/\s/g,'');if(!code)return;
-  try{setTok(await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',email:C.email,token:code})},false));C.sent=false;C.first=true;csave();toast('Connecté');ov.hidden=true;await sync();route()}catch(e){toast('Code refusé : '+e.message)}}
+  try{await api('/auth/v1/otp?redirect_to='+encodeURIComponent(location.origin+location.pathname),{method:'POST',body:JSON.stringify({email:C.email,create_user:true})},false);C.sent=true;csave();toast('E-mail envoyé');openProjects()}catch(e){toast('Erreur : '+e.message)}}
+const jwt=t=>{try{return JSON.parse(atob(t.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')))}catch(e){return{}}};
+async function login(v){v=v.trim();if(/^\d{6,10}$/.test(v.replace(/\s/g,'')))return api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',email:C.email,token:v.replace(/\s/g,'')})},false);
+  const u=new URL(v),h=new URLSearchParams(u.hash.slice(1));
+  if(h.get('access_token')){const p=jwt(h.get('access_token'));return{access_token:h.get('access_token'),refresh_token:h.get('refresh_token'),expires_in:+h.get('expires_in')||3600,user:{id:p.sub,email:p.email}}}
+  const th=u.searchParams.get('token');if(!th)throw new Error('lien incomplet');
+  const ty=u.searchParams.get('type')||'magiclink';
+  try{return await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:ty,token_hash:th})},false)}
+  catch(e){if(ty==='email')throw e;return api('/auth/v1/verify',{method:'POST',body:JSON.stringify({type:'email',token_hash:th})},false)}}
+async function verify(){const v=$('#sc').value||'';if(!v.trim())return;
+  try{const j=await login(v);if(!j.user&&j.access_token){const p=jwt(j.access_token);j.user={id:p.sub,email:p.email}}setTok(j);if(!C.uid)throw new Error('session invalide');C.sent=false;C.first=true;csave();toast('Connecté');ov.hidden=true;await sync();route()}catch(e){toast('Lien refusé : '+e.message+'. Demandez un nouvel e-mail.')}}
 
 const $=s=>document.querySelector(s),app=$('#app'),ov=$('#ov'),sh=$('#sheet');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -334,6 +342,7 @@ document.addEventListener('keydown',e=>{
 });
 ov.addEventListener('click',e=>{if(e.target===ov){ov.hidden=true;route()}});
 window.addEventListener('hashchange',route);
+if(/access_token=/.test(location.hash)&&C.url&&C.key){const href=location.href;history.replaceState(null,'',location.pathname);login(href).then(j=>{setTok(j);C.sent=false;C.first=true;csave();toast('Connecté');sync()}).catch(()=>{})}
 route();
 sync();addEventListener('online',sync);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')sync()});setInterval(()=>{if(document.visibilityState==='visible')sync()},120000);
 try{navigator.storage?.persist?.()}catch(e){}
