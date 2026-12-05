@@ -83,7 +83,7 @@ textarea:focus{outline:0}
 .hl{display:flex;align-items:start;justify-content:end;padding:4px 8px 0 0;color:var(--mut);font-size:11.5px;white-space:nowrap}
 .sc{border-left:1px solid var(--line);cursor:pointer;padding:4px 8px;line-height:1.25;overflow:hidden}
 .sc:hover{background:var(--soft)}
-.sc.f{--t:color-mix(in srgb,var(--c) 22%,var(--paper));background:var(--t);border-left-color:var(--t)}
+.sc.f{--t:color-mix(in srgb,var(--c) 22%,var(--paper));--o:color-mix(in srgb,var(--c) 55%,var(--paper));background:var(--t);border-left-color:var(--t)}
 .sc.s{box-shadow:inset 3px 0 var(--c)}
 .sc b{font-weight:600;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sc small{color:var(--mut);font-size:11.5px}
@@ -130,7 +130,7 @@ textarea:focus{outline:0}
 .wl{position:absolute;right:8px;font-size:11px;color:var(--mut);line-height:1;margin-top:3px;white-space:nowrap}
 .wc{position:relative;border-left:1px solid var(--line);cursor:pointer;background-image:repeating-linear-gradient(to bottom,var(--line) 0 1px,transparent 1px var(--hh))}
 .wc:hover{background-color:var(--soft)}.wc.today{background-color:color-mix(in srgb,var(--acc) 5%,transparent)}
-.wb{position:absolute;left:3px;right:3px;border-radius:6px;background:color-mix(in srgb,var(--c) 22%,var(--paper));box-shadow:inset 3px 0 var(--c);padding:3px 6px 2px 9px;font-size:12px;line-height:1.2;overflow:hidden}
+.wb{position:absolute;left:3px;right:3px;border-radius:6px;background:color-mix(in srgb,var(--c) 22%,var(--paper));box-shadow:inset 3px 0 var(--c),inset 0 0 0 1.5px color-mix(in srgb,var(--c) 55%,var(--paper));padding:3px 6px 2px 9px;font-size:12px;line-height:1.2;overflow:hidden}
 .wb b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wb small{color:var(--mut);font-size:11px}
 @media(max-width:820px){.wk{grid-template-columns:40px repeat(7,minmax(0,1fr))}.wh{padding:4px}.wb small{display:none}.wb{padding:2px 3px 2px 6px;font-size:11px}}
 .seg[hidden]{display:none}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
@@ -293,8 +293,9 @@ function dayView(k){
   let rows='';
   for(let h=0;h<NS/2;h++){
     const cell=i=>{const bi=map[i];if(bi==null)return `<div class="sc" data-slot="${i}"></div>`;const b=L[bi],c=bcol(D,b);
-      const dn=i+2<b.start+b.len,lf=i%2===1&&i-1>=b.start;
-      return `<div class="sc f ${i===b.start?'s':''}" data-slot="${i}" style="--c:${c};${dn?'border-bottom-color:var(--t);':''}${lf?'':'border-left-color:var(--line)'}">${i===b.start?`<b>${b.rid?'↻ ':''}${esc(b.text)||'&nbsp;'}</b><small>${dur(b.len)}</small>`:''}</div>`};
+      const dn=i+2<b.start+b.len,lf=i%2===1&&i-1>=b.start,same=j=>j>=0&&map[j]===bi;
+      const bs=(i===b.start?['inset 3px 0 var(--c)']:[]).concat(same(i-2)?[]:['inset 0 1.5px var(--o)'],dn?[]:['inset 0 -1.5px var(--o)'],lf?[]:['inset 1.5px 0 var(--o)'],i%2===0&&same(i+1)?[]:['inset -1.5px 0 var(--o)']);
+      return `<div class="sc f ${i===b.start?'s':''}" data-slot="${i}" style="--c:${c};box-shadow:${bs.join(',')};${dn?'border-bottom-color:var(--t);':''}${lf?'':'border-left-color:var(--line)'}">${i===b.start?`<b>${b.rid?'↻ ':''}${esc(b.text)||'&nbsp;'}</b><small>${dur(b.len)}</small>`:''}</div>`};
     rows+=`<div class="hl">${tlabel(h*2).replace(':00','')}</div>${cell(h*2)}${cell(h*2+1)}<div><input class="sn" data-f="sn" data-h="${h}" value="${esc(D.sn[h])}" aria-label="Notes ${tlabel(h*2)}"></div>`;
   }
   app.innerHTML=`<div class="top">${sessionStorage.dayFrom==='w'?'<button data-act="toweek">‹ Semaine</button>':'<button data-act="back">‹ Mois</button>'}<h1>${title}</h1><div class="nav"><button data-act="dprev" aria-label="Jour précédent">‹</button><button data-act="dnext" aria-label="Jour suivant">›</button>${thBtn()}</div></div>
