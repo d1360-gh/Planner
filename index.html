@@ -128,6 +128,12 @@ textarea:focus{outline:0}
 .wb b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.wb small{color:var(--mut);font-size:11px}
 @media(max-width:820px){.wk{grid-template-columns:40px repeat(7,minmax(0,1fr))}.wh{padding:4px}.wb small{display:none}.wb{padding:2px 3px 2px 6px;font-size:11px}}
 .seg[hidden]{display:none}.two{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.sw .no i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-left:6px;vertical-align:-1px;background:var(--c)}
+.nh{display:flex;align-items:center;gap:6px;margin-bottom:8px}.nh h2{flex:1;margin:0}
+.fb{min-height:32px;min-width:36px;padding:0 10px;font-size:14px;box-shadow:none}
+.ned{min-height:140px;line-height:1.6;font-size:15px;outline:0;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
+.ned:empty::before{content:attr(data-ph);color:var(--mut);opacity:.6}
+.ch .cd{width:18px;height:18px;min-height:18px}
 .rc{font-size:13px;color:var(--mut);background:var(--soft);border-radius:10px;padding:8px 12px;margin:0 0 4px}
 @media(prefers-reduced-motion:reduce){#toast,.dc{transition:none}}
 </style>
@@ -170,13 +176,13 @@ function merge(a,b){const[n,o]=(a.updatedAt||0)>=(b.updatedAt||0)?[a,b]:[b,a],r=
     if(x.notes&&!y.notes.includes(x.notes))y.notes=y.notes?y.notes+'\n'+x.notes:x.notes;
     for(const bl of x.blocks||[])if(!y.blocks.some(z=>bl.start<z.start+z.len&&z.start<bl.start+bl.len))y.blocks.push(bl)}
   for(const p of o.projects)if(!r.projects.some(q=>q.id===p.id))r.projects.push(p);
-  r.board=r.board||{cols:[]};for(const c of o.board?.cols||[]){const m=r.board.cols.find(x=>x.name.trim().toLowerCase()===c.name.trim().toLowerCase());if(!m){r.board.cols.push(c);continue}for(const t of c.items)if(t.text.trim()&&!m.items.some(u=>u.text.trim()===t.text.trim()))m.items.push(t);if(c.note&&!m.note.includes(c.note))m.note=m.note?m.note+'\n'+c.note:c.note}
+  r.board=r.board||{cols:[]};for(const c of o.board?.cols||[]){const m=r.board.cols.find(x=>x.name.trim().toLowerCase()===c.name.trim().toLowerCase());if(!m){r.board.cols.push(c);continue}if(c.color&&!m.color)m.color=c.color;for(const t of c.items)if(t.text.trim()&&!m.items.some(u=>u.text.trim()===t.text.trim()))m.items.push(t);if(c.note&&!m.note.includes(c.note))m.note=m.note?m.note+'\n'+c.note:c.note}
   const del=[...new Set([...(n.recDel||[]),...(o.recDel||[])])];r.rec=r.rec||[];
   for(const x of o.rec||[]){const y=r.rec.find(z=>z.id===x.id);if(!y)r.rec.push(x);else y.skip=[...new Set([...(y.skip||[]),...(x.skip||[])])]}
   r.rec=r.rec.filter(x=>!del.includes(x.id));if(del.length)r.recDel=del;
   r.updatedAt=Date.now();return r}
 async function push(){S.updatedAt=S.updatedAt||Date.now();await api('/rest/v1/planner',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify({user_id:C.uid,data:clean(S),updated_at:new Date().toISOString()})});C.dirty=false;C.seen=S.updatedAt}
-const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');
+const typing=()=>/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||!!document.activeElement?.isContentEditable;
 async function sync(){
   if(!signed())return setSync('');if(!navigator.onLine)return setSync('Hors ligne');if(busy)return;busy=true;setSync('Synchronisation…');
   try{const rows=await api(`/rest/v1/planner?select=data&user_id=eq.${C.uid}`),R=rows?.[0]?.data;let changed=false;
@@ -232,7 +238,19 @@ const occ=(r,k)=>k>=r.from&&(!r.until||k<=r.until)&&!(r.skip||[]).includes(k)&&!
 function blocksOf(k){const out=(peek(k)?.blocks||[]).map((b,bi)=>({...b,bi}));
   for(const r of (S.rec||[]).filter(r=>occ(r,k)).sort((a,b)=>a.start-b.start))if(!out.some(z=>r.start<z.start+z.len&&z.start<r.start+r.len))out.push({...r,rid:r.id});
   return out.sort((a,b)=>a.start-b.start)}
-const bcol=(D,b)=>{if(b.color)return b.color;const n=nm(b.text);if(n){const gi=D.goals.findIndex((g,i)=>nm(g)===n&&gcol(D,i));if(gi>=0)return gcol(D,gi);const t=D.tasks.find(t=>nm(t.text)===n&&t.color);if(t)return t.color}return pc(b.proj)||'#6b7280'};
+/* subjects = Tasks page columns; a column colour is the default colour of any title naming that subject */
+const fold=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const subjects=()=>[...new Set((S.board?.cols||[]).map(c=>String(c.name||'').trim()).filter(Boolean))];
+const wch=/[\p{L}\p{N}]/u;
+function scol(text){const t=fold(text);if(!t)return '';let best='',bl=0;
+  for(const c of S.board?.cols||[]){const n=fold(c.name);if(!c.color||!n||n.length<=bl)continue;let i=t.indexOf(n);
+    while(i>=0){if(!(i&&wch.test(t[i-1]))&&!wch.test(t[i+n.length]||'')){best=c.color;bl=n.length;break}i=t.indexOf(n,i+1)}}
+  return best}
+const subjDL=()=>`<datalist id="subj">${subjects().map(s=>`<option value="${esc(s)}">`).join('')}</datalist>`;
+const autoCol=(D,b)=>{const n=nm(b.text),s=scol(b.text);if(s)return s;if(n){const gi=(D.goals||[]).findIndex((g,i)=>nm(g)===n&&gcol(D,i));if(gi>=0)return gcol(D,gi);const t=(D.tasks||[]).find(t=>nm(t.text)===n&&t.color);if(t)return t.color}return pc(b.proj)||'#6b7280'};
+/* month/week goal colour: subject colour, else the colour of the same-named schedule slot that day, else an older stored goal colour */
+function goalCol(k,P,j){const g=P.goals[j],s=scol(g);if(s)return s;const n=nm(g),b=blocksOf(k).find(b=>nm(b.text)===n);if(b){const c=bcol(P,b);if(c!=='#6b7280')return c}return gcol(P,j)}
+const bcol=(D,b)=>b.color||autoCol(D,b);
 /* ---- themes (stored on this device only) ---- */
 const TK='planner.theme',TH=[['auto','Auto'],['light','Clair'],['dark','Sombre'],['sand','Sable'],['slate','Ardoise']];
 const theme=()=>{try{return localStorage.getItem(TK)||'auto'}catch(e){return 'auto'}};
@@ -254,7 +272,7 @@ function calView(){
   let cells='';
   for(let i=0;i<tot;i++){
     const d=new Date(y,m,1-off+i),k=iso(d),P=peek(k),gs=(P?.goals||[]).map((g,j)=>[g,j]).filter(([g])=>String(g||'').trim());
-    cells+=`<div class="dc ${d.getMonth()!==m?'out':''} ${k===t?'today':''}" data-open="${k}"><b>${d.getDate()}</b><ul>${gs.slice(0,5).map(([g,j])=>{const c=gcol(P,j),dn=P.gd?.[j];return `<li class="${dn?'done':''} ${c?'cl':''}"><button class="ck" data-gk="${k}|${j}" aria-label="Cocher">${dn?'✓':''}</button><span style="--c:${c||'transparent'}">${esc(g)}</span></li>`}).join('')}</ul></div>`;
+    cells+=`<div class="dc ${d.getMonth()!==m?'out':''} ${k===t?'today':''}" data-open="${k}"><b>${d.getDate()}</b><ul>${gs.slice(0,5).map(([g,j])=>{const c=goalCol(k,P,j),dn=P.gd?.[j];return `<li class="${dn?'done':''} ${c?'cl':''}"><button class="ck" data-gk="${k}|${j}" aria-label="Cocher">${dn?'✓':''}</button><span style="--c:${c||'transparent'}">${esc(g)}</span></li>`}).join('')}</ul></div>`;
   }
   const title=cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   app.innerHTML=`<div class="top"><h1>${title}</h1><div class="nav"><button data-act="prev" aria-label="Mois précédent">‹</button><button data-act="today">Aujourd'hui</button><button data-act="next" aria-label="Mois suivant">›</button><button data-act="week">Semaine</button>${thBtn()}<button data-act="projects">Réglages</button></div></div><div class="syncst" style="font-size:12px;color:var(--mut);margin:-8px 0 10px">${esc(syncTxt)}</div>
@@ -275,10 +293,10 @@ function dayView(k){
   }
   app.innerHTML=`<div class="top"><button data-act="toweek">‹ Semaine</button><h1>${title}</h1><div class="nav"><button data-act="dprev" aria-label="Jour précédent">‹</button><button data-act="dnext" aria-label="Jour suivant">›</button>${thBtn()}</div></div>
   <div class="day"><div>
-   <div class="card"><h2>Goals / Priorities</h2>${D.goals.map((g,i)=>{const c=gcol(D,i),dn=D.gd?.[i];return `<div class="ln ${dn?'done':''} ${c?'cl':''}" style="--c:${c||'transparent'}"><span class="n">${i+1}</span><button class="ck" data-gck="${i}" aria-label="Cocher">${dn?'✓':''}</button><input class="tx" data-f="goal" data-i="${i}" value="${esc(g)}" aria-label="Priorité ${i+1}"><button class="cd ${c?'set':''}" data-col="g|${i}" aria-label="Couleur" title="Couleur"></button></div>`}).join('')}</div>
-   <div class="card"><h2>Tasks Dump</h2><div id="tl">${D.tasks.map((t,i)=>`<div class="ln ${t.done?'done':''} ${t.color?'cl':''}" style="--c:${t.color||'transparent'}"><button class="ck" data-tk="${i}" aria-label="Cocher">${t.done?'✓':''}</button><input class="tx" data-f="task" data-i="${i}" value="${esc(t.text)}" aria-label="Tâche"><select class="pj" data-f="tproj" data-i="${i}" style="--c:${pc(t.proj)||'transparent'}" aria-label="Projet">${opts(t.proj)}</select><button class="cd ${t.color?'set':''}" data-col="t|${i}" style="--c:${t.color||'transparent'}" aria-label="Couleur" title="Couleur"></button><button class="x" data-del="${i}" aria-label="Supprimer">×</button></div>`).join('')}</div>
+   <div class="card"><h2>Goals / Priorities</h2>${D.goals.map((g,i)=>{const dn=D.gd?.[i];return `<div class="ln ${dn?'done':''}"><span class="n">${i+1}</span><button class="ck" data-gck="${i}" aria-label="Cocher">${dn?'✓':''}</button><input class="tx" data-f="goal" data-i="${i}" value="${esc(g)}" list="subj" autocomplete="off" aria-label="Priorité ${i+1}"></div>`}).join('')}</div>
+   <div class="card"><h2>Tasks Dump</h2><div id="tl">${D.tasks.map((t,i)=>`<div class="ln ${t.done?'done':''}"><button class="ck" data-tk="${i}" aria-label="Cocher">${t.done?'✓':''}</button><input class="tx" data-f="task" data-i="${i}" value="${esc(t.text)}" list="subj" autocomplete="off" aria-label="Tâche"><select class="pj" data-f="tproj" data-i="${i}" aria-label="Projet">${opts(t.proj)}</select><button class="x" data-del="${i}" aria-label="Supprimer">×</button></div>`).join('')}</div>
     <div class="row"><button data-act="addtask">+ Ajouter</button><button data-act="carry">Reporter à demain</button></div></div>
-   <div class="card"><h2>Notes / Reminders</h2><textarea data-f="notes" aria-label="Notes">${esc(D.notes)}</textarea></div>
+   <div class="card"><div class="nh"><h2>Notes / Reminders</h2><button class="fb" data-fmt="bold" aria-label="Gras" title="Gras (⌘B)"><b>B</b></button><button class="fb" data-fmt="italic" aria-label="Italique" title="Italique (⌘I)"><i>I</i></button><button class="fb" data-fmt="removeFormat" aria-label="Texte normal" title="Normal">Normal</button></div><div class="ned" id="ned" contenteditable="true" data-f="notes" role="textbox" aria-multiline="true" aria-label="Notes" data-ph="Sélectionnez du texte puis B ou I">${rich(D.notes)}</div></div>${subjDL()}
   </div><div class="card"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><h2 style="margin:0">Schedule</h2>${hrs?`<span class="tot">${dur(hrs)} planifiées</span>`:''}</div>
    <div class="sch"><div class="sh"></div><div class="sh">:00</div><div class="sh">:30</div><div class="sh">Notes</div>${rows}</div></div></div>`;
 }
@@ -287,7 +305,7 @@ function dayView(k){
 function boardView(){
   const B=S.board;
   app.innerHTML=`<div class="top"><button data-act="back2">‹ Calendrier</button><h1>Tasks</h1></div>
-  <div class="board">${B.cols.map((c,ci)=>{const open=c.items.filter(x=>!x.done&&x.text.trim()).length;return `<section class="col"><div class="ch"><input data-cn="${ci}" value="${esc(c.name)}" placeholder="Nom de la colonne" aria-label="Nom de la colonne"><span class="cnt">${open||''}</span><button class="x" data-cdel="${ci}" aria-label="Supprimer la colonne">${c._del?'Suppr. ?':'×'}</button></div>
+  <div class="board">${B.cols.map((c,ci)=>{const open=c.items.filter(x=>!x.done&&x.text.trim()).length;return `<section class="col"><div class="ch"><input data-cn="${ci}" value="${esc(c.name)}" placeholder="Nom de la colonne" aria-label="Nom de la colonne"><span class="cnt">${open||''}</span><button class="cd ${c.color?'set':''}" data-ccol="${ci}" style="--c:${c.color||'transparent'}" aria-label="Couleur de la matière" title="Couleur de la matière"></button><button class="x" data-cdel="${ci}" aria-label="Supprimer la colonne">${c._del?'Suppr. ?':'×'}</button></div>
    <div class="cb">${c.items.map((x,i)=>`<div class="ln ${x.done?'done':''}"><button class="ck" data-bk="${ci}|${i}" aria-label="Cocher">${x.done?'✓':''}</button><input class="tx" data-bi="${ci}|${i}" value="${esc(x.text)}" aria-label="Tâche"><button class="x" data-bdel="${ci}|${i}" aria-label="Supprimer">×</button></div>`).join('')}
    <div class="ln"><button class="ghost" data-badd="${ci}" style="padding:0">+ Ajouter une tâche</button></div></div>
    <div class="cn"><span>Notes</span><textarea data-bn="${ci}" placeholder="Examen, format, durée…" aria-label="Notes de la colonne">${esc(c.note)}</textarea></div></section>`}).join('')}
@@ -307,15 +325,15 @@ function openBlock(i){
   const b=R?{...R}:bi>=0?{...D.blocks[bi]}:{start:i,len:2,text:'',proj:S.projects[0]?.id||''};
   let bc=b.color||'',ds=R&&R.freq==='days'?[...R.days]:[wdi(k)];
   const wday=R&&R.freq==='weekly'?R.days[0]:wdi(k);
-  const sugg=[...new Set([...D.goals,...D.tasks.map(t=>t.text)].map(s=>String(s||'').trim()).filter(Boolean))];
+  const sugg=[...new Set([...subjects(),...D.goals,...D.tasks.map(t=>t.text)].map(s=>String(s||'').trim()).filter(Boolean))];
   const durOpts=(s,l)=>Array.from({length:NS-s},(_,n)=>`<option value="${n+1}" ${n+1===l?'selected':''}>${dur(n+1)}</option>`).join('');
   const dayBtns=()=>WD.map((w,j)=>`<button type="button" data-wd="${j}" class="${ds.includes(j)?'on':''}" aria-label="${w}">${w.slice(0,3)}</button>`).join('');
   const rp=[['none','Ne pas répéter'],['daily','Tous les jours'],['weekly','Chaque semaine (le '+WD[wday].toLowerCase()+')'],['days','Jours choisis…']].filter(([v])=>!R||v!=='none');
   sh.innerHTML=`<h2>${R?'↻ Créneau récurrent':tlabel(b.start)}</h2>
   ${R?`<p class="rc">Se répète ${R.freq==='daily'?'tous les jours':R.freq==='weekly'?'chaque '+WD[wday].toLowerCase():'le '+R.days.map(j=>WD[j].toLowerCase()).join(', ')} depuis le ${parse(R.from).toLocaleDateString('fr-FR')}. Vous modifiez soit ce jour seulement, soit toute la série.</p>`:''}
-  <label>Activité<input type="text" id="bt" value="${esc(b.text)}" list="bdl"></label><datalist id="bdl">${sugg.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
-  <label>Couleur</label><div class="sw" id="bcs">${swatches(bc,'Auto')}</div>
-  <p style="font-size:12.5px;color:var(--mut);margin:0">Auto : couleur de la priorité ou tâche du même nom, sinon celle du projet.</p>
+  <label>Activité<input type="text" id="bt" value="${esc(b.text)}" list="bdl" autocomplete="off"></label><datalist id="bdl">${sugg.map(s=>`<option value="${esc(s)}">`).join('')}</datalist>
+  <label>Couleur</label><div class="sw" id="bcs"></div>
+  <p style="font-size:12.5px;color:var(--mut);margin:0">Auto : couleur de la matière (page Tasks), sinon celle du projet. Choisissez une couleur pour la changer.</p>
   <div class="two"><label>Projet<select id="bp"><option value="">—</option>${S.projects.map(p=>`<option value="${esc(p.id)}" ${p.id===b.proj?'selected':''}>${esc(p.name)}</option>`).join('')}</select></label>
   <label>Répéter<select id="brp">${rp.map(([v,n])=>`<option value="${v}" ${v===(R?R.freq:'none')?'selected':''}>${n}</option>`).join('')}</select></label>
   <label>Début<select id="bst">${Array.from({length:NS},(_,n)=>`<option value="${n}" ${n===b.start?'selected':''}>${tlabel(n)}</option>`).join('')}</select></label>
@@ -324,12 +342,14 @@ function openBlock(i){
   ${R?`<div class="row"><button class="pri" id="bsa">Enregistrer la série</button><button id="bs1">Ce jour seulement</button></div>
   <div class="row"><button id="bd1">Supprimer ce jour</button><button id="bda">Supprimer la série</button><button data-act="close">Annuler</button></div>`
   :`<div class="row"><button class="pri" id="bs">Enregistrer</button>${bi>=0?'<button id="bd">Supprimer</button>':''}<button data-act="close">Annuler</button></div>`}`;
+  const paint=()=>{$('#bcs').innerHTML=swatches(bc,'Auto',autoCol(D,{text:$('#bt').value,proj:$('#bp').value}))};paint();
+  $('#bt').oninput=$('#bp').onchange=paint;
   ov.hidden=false;setTimeout(()=>$('#bt').focus(),50);
   const done=()=>{save();ov.hidden=true;dayView(k)};
   const read=()=>{const st=+$('#bst').value,v={start:st,len:Math.min(+$('#bl').value,NS-st),text:$('#bt').value,proj:$('#bp').value};if(bc)v.color=bc;return v};
   const clash=(v,skip)=>D.blocks.some((o,j)=>j!==skip&&v.start<o.start+o.len&&o.start<v.start+v.len);
   const rule=()=>{const f=$('#brp').value;return{freq:f,days:f==='daily'?[0,1,2,3,4,5,6]:f==='weekly'?[wday]:[...ds].sort()}};
-  $('#bcs').onclick=e=>{const x=e.target.closest('[data-sc]');if(!x)return;bc=x.dataset.sc;$('#bcs').innerHTML=swatches(bc,'Auto')};
+  $('#bcs').onclick=e=>{const x=e.target.closest('[data-sc]');if(!x)return;bc=x.dataset.sc;paint()};
   $('#bst').onchange=()=>{const s=+$('#bst').value;$('#bl').innerHTML=durOpts(s,Math.min(+$('#bl').value,NS-s))};
   $('#brp').onchange=()=>{$('#bdays').hidden=$('#brp').value!=='days'};
   $('#bdays').onclick=e=>{const x=e.target.closest('[data-wd]');if(!x)return;const j=+x.dataset.wd;ds=ds.includes(j)?ds.filter(d=>d!==j):[...ds,j];$('#bdays').innerHTML=dayBtns()};
@@ -352,19 +372,43 @@ function weekView(k){
   const a=parse(k),z=parse(ds[6]),f=(d,o)=>d.toLocaleDateString('fr-FR',o);
   const title=a.getMonth()===z.getMonth()?a.getDate()+' – '+f(z,{day:'numeric',month:'long',year:'numeric'}):f(a,{day:'numeric',month:'short'})+' – '+f(z,{day:'numeric',month:'short',year:'numeric'});
   const heads=ds.map((d,i)=>{const P=peek(d),gs=(P?.goals||[]).map((g,j)=>[g,j]).filter(([g])=>String(g||'').trim());
-    return `<div class="wh ${d===t?'today':''}" data-open="${d}"><div class="wn"><span>${WD[i].slice(0,3)}.</span><b>${parse(d).getDate()}</b></div><ul>${gs.map(([g,j])=>{const c=gcol(P,j),dn=P.gd?.[j];return `<li class="${dn?'done':''} ${c?'cl':''}"><button class="ck" data-gk="${d}|${j}" aria-label="Cocher">${dn?'✓':''}</button><span style="--c:${c||'transparent'}">${esc(g)}</span></li>`}).join('')}</ul></div>`}).join('');
+    return `<div class="wh ${d===t?'today':''}" data-open="${d}"><div class="wn"><span>${WD[i].slice(0,3)}.</span><b>${parse(d).getDate()}</b></div><ul>${gs.map(([g,j])=>{const c=goalCol(d,P,j),dn=P.gd?.[j];return `<li class="${dn?'done':''} ${c?'cl':''}"><button class="ck" data-gk="${d}|${j}" aria-label="Cocher">${dn?'✓':''}</button><span style="--c:${c||'transparent'}">${esc(g)}</span></li>`}).join('')}</ul></div>`}).join('');
   let ax='';for(let h=lo;h<hi;h+=2)ax+=`<div class="wl" style="top:${(h-lo)*H}px">${tlabel(h).replace(':00','')}</div>`;
   const cols=ds.map((d,i)=>`<div class="wc ${d===t?'today':''}" data-open="${d}" style="height:${(hi-lo)*H}px">${Ls[i].filter(b=>b.start<hi&&b.start+b.len>lo).map(b=>`<div class="wb" style="--c:${bcol(peek(d)||ED,b)};top:${(b.start-lo)*H+1}px;height:${b.len*H-2}px"><b>${b.rid?'↻ ':''}${esc(b.text)||'&nbsp;'}</b>${b.len>1?`<small>${tlabel(b.start)} · ${dur(b.len)}</small>`:''}</div>`).join('')}</div>`).join('');
   app.innerHTML=`<div class="top"><button data-act="wback">‹ Mois</button><h1>${title}</h1><div class="nav"><button data-act="wprev" aria-label="Semaine précédente">‹</button><button data-act="wtoday">Cette semaine</button><button data-act="wnext" aria-label="Semaine suivante">›</button>${thBtn()}</div></div><div class="syncst" style="font-size:12px;color:var(--mut);margin:-8px 0 10px">${esc(syncTxt)}</div>
   <div class="wk"><div class="wco"></div>${heads}<div class="wax">${ax}</div>${cols}</div>`;
 }
 
-function swatches(sel,none){return `<button class="no ${sel?'':'on'}" data-sc="">${none}</button>`+GC.map(([c,n])=>`<button style="--c:${c}" class="${c===sel?'on':''}" data-sc="${c}" aria-label="${n}" title="${n}"></button>`).join('')}
-function openColor(kind,i){const k=curDay(),D=day(k),cur=kind==='g'?gcol(D,i):D.tasks[i]?.color||'';
-  sh.innerHTML=`<h2>Couleur</h2><p style="font-size:13px;color:var(--mut);margin:0">S'affiche dans l'aperçu du mois, la liste et les créneaux du planning portant le même nom.</p><div class="sw" id="pcs">${swatches(cur,'Aucune')}</div><div class="row"><button data-act="close">Fermer</button></div>`;ov.hidden=false;
-  $('#pcs').onclick=e=>{const x=e.target.closest('[data-sc]');if(!x)return;const c=x.dataset.sc;
-    if(kind==='g'){D.gc=Array.from({length:D.goals.length},(_,j)=>D.gc?.[j]||'');D.gc[i]=c}else{if(c)D.tasks[i].color=c;else delete D.tasks[i].color}
-    save();ov.hidden=true;dayView(k)}}
+function swatches(sel,none,auto){return `<button class="no ${sel?'':'on'}" data-sc="">${none}${auto?`<i style="--c:${auto}"></i>`:''}</button>`+GC.map(([c,n])=>`<button style="--c:${c}" class="${c===sel?'on':''}" data-sc="${c}" aria-label="${n}" title="${n}"></button>`).join('')}
+function openSubjColor(ci){const c=S.board.cols[ci];if(!c)return;
+  sh.innerHTML=`<h2>Couleur : ${esc(c.name||'colonne')}</h2><p style="font-size:13px;color:var(--mut);margin:0">Appliquée par défaut aux créneaux du planning et aux priorités du mois dont le titre contient « ${esc(c.name)} ». Vous pouvez toujours la changer créneau par créneau.</p><div class="sw" id="pcs">${swatches(c.color||'','Aucune')}</div><div class="row"><button data-act="close">Fermer</button></div>`;ov.hidden=false;
+  $('#pcs').onclick=e=>{const x=e.target.closest('[data-sc]');if(!x)return;if(x.dataset.sc)c.color=x.dataset.sc;else delete c.color;save();ov.hidden=true;boardView()}}
+/* ---- rich notes: stored as plain text with **bold** / *italic* markers (\* = literal star), rendered with escaping; only <b>/<i> ever produced ---- */
+function runsOf(line){const out=[];let b=0,i=0,buf='';const flush=()=>{if(buf)out.push([buf,b,i]);buf=''};
+  for(let p=0;p<line.length;){const ch=line[p];
+    if(ch==='\\'&&line[p+1]==='*'){buf+='*';p+=2;continue}
+    if(ch==='*'){const n=line.startsWith('***',p)?3:line.startsWith('**',p)?2:1;flush();if(n!==1)b^=1;if(n!==2)i^=1;p+=n;continue}
+    buf+=ch;p++}
+  flush();return b||i?null:out}
+function rich(txt){return String(txt||'').split('\n').map(l=>{const r=runsOf(l);
+  const h=r?r.map(([t,b,i])=>{let x=esc(t);if(i)x='<i>'+x+'</i>';if(b)x='<b>'+x+'</b>';return x}).join(''):esc(l);
+  return '<div>'+(h||'<br>')+'</div>'}).join('')}
+function plain(el){const lines=[[]],last=()=>lines[lines.length-1],BLK=/^(DIV|P|LI|UL|OL|H\d|BLOCKQUOTE)$/;
+  const walk=(n,b,i)=>{if(n.nodeType===3){n.data.split('\n').forEach((t,j)=>{if(j)lines.push([]);if(t)last().push([t,b,i])});return}
+    if(n.nodeType!==1)return;const tg=n.tagName,st=n.style||{};
+    if(tg==='BR'){if(!(n===n.parentNode.lastChild&&n.parentNode!==el&&last().length))lines.push([]);return}
+    if(tg==='B'||tg==='STRONG')b=1;if(tg==='I'||tg==='EM')i=1;
+    const fw=st.fontWeight;if(fw)b=fw==='bold'||+fw>=600?1:0;if(st.fontStyle)i=st.fontStyle==='italic'?1:0;
+    const blk=BLK.test(tg);if(blk&&last().length)lines.push([]);
+    n.childNodes.forEach(c=>walk(c,b,i));if(blk&&last().length)lines.push([])};
+  el.childNodes.forEach(c=>walk(c,0,0));while(lines.length>1&&!last().length)lines.pop();
+  return lines.map(l=>{let o='',b=0,i=0;for(const[t,nb,ni]of l){const db=nb!==b,di=ni!==i;if(db||di)o+=db&&di?'***':db?'**':'*';b=nb;i=ni;o+=t.replace(/\*/g,'\\*')}
+    if(b||i)o+=b&&i?'***':b?'**':'*';return o}).join('\n')}
+let nsel=null;document.addEventListener('selectionchange',()=>{const s=getSelection(),ed=$('#ned');if(ed&&s.rangeCount&&ed.contains(s.anchorNode))nsel=s.getRangeAt(0).cloneRange()});
+function fmt(cmd){const ed=$('#ned');if(!ed)return;const s=getSelection();
+  if(!(s.rangeCount&&ed.contains(s.anchorNode))){ed.focus();if(nsel&&ed.contains(nsel.startContainer)){s.removeAllRanges();s.addRange(nsel)}}
+  if(s.isCollapsed&&cmd!=='removeFormat'||!s.rangeCount)return toast('Sélectionnez d’abord du texte');
+  document.execCommand('styleWithCSS',false,false);document.execCommand(cmd,false,null);day(curDay()).notes=plain(ed);save()}
 async function backup(){
   const name='planner-sauvegarde-'+today()+'.json',f=new File([JSON.stringify(S,(k,v)=>k==='_del'?undefined:v)],name,{type:'application/json'});
   const done=()=>{S.lastBackup=today();save();toast('Sauvegarde enregistrée');route()};
@@ -390,7 +434,8 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-open],[data-slot]');if(!t)return;const a=t.dataset,k=curDay();
   if(a.gk){e.stopPropagation();const[dk,j]=a.gk.split('|');togGoal(day(dk),+j);save();route();return}
   if(a.gck!=null){togGoal(day(k),+a.gck);save();dayView(k);return}
-  if(a.col){const[kd,i]=a.col.split('|');openColor(kd,+i);return}
+  if(a.fmt){fmt(a.fmt);return}
+  if(a.ccol!=null){openSubjColor(+a.ccol);return}
   if(a.th){setTheme(a.th);openProjects();return}
   if(a.open){go(a.open);return}
   if(a.slot!=null){openBlock(+a.slot);return}
@@ -443,7 +488,7 @@ document.addEventListener('input',e=>{
   if(!a.f)return;const D=day(k);
   if(a.f==='goal')D.goals[a.i]=t.value;
   else if(a.f==='task')D.tasks[a.i].text=t.value;
-  else if(a.f==='notes')D.notes=t.value;
+  else if(a.f==='notes')D.notes=plain(t);
   else if(a.f==='sn')D.sn[a.h]=t.value;
   save();
 });
@@ -454,6 +499,9 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Enter'&&t.dataset.bi){e.preventDefault();const[c,i]=t.dataset.bi.split('|').map(Number);addItem(c,i+1)}
   if(e.key==='Escape'&&!ov.hidden){ov.hidden=true;route()}
 });
+document.addEventListener('pointerdown',e=>{if(e.target.closest('[data-fmt]'))e.preventDefault()});
+document.addEventListener('paste',e=>{if(e.target.closest?.('#ned')){e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'))}});
+document.addEventListener('drop',e=>{if(e.target.closest?.('#ned'))e.preventDefault()});
 ov.addEventListener('click',e=>{if(e.target===ov){ov.hidden=true;route()}});
 window.addEventListener('hashchange',route);
 if(/access_token=/.test(location.hash)&&C.url&&C.key){const href=location.href;history.replaceState(null,'',location.pathname);login(href).then(j=>{setTok(j);C.sent=false;C.first=true;csave();toast('Connecté');sync()}).catch(()=>{})}
