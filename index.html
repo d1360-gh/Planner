@@ -65,6 +65,10 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:16px;box-shadow:var(--sh)}
 .ln{display:flex;align-items:center;gap:10px;border-bottom:1px solid var(--line);min-height:44px}
 .ln:last-child{border-bottom:0}
+.vib{flex:none;width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;box-shadow:none;display:grid;place-items:center;font-size:0;color:var(--mut)}
+.vib::before{content:'!';width:24px;height:24px;border-radius:12px;border:1.5px solid #c4c8d0;display:grid;place-items:center;font-size:14px;font-weight:800;opacity:.55}
+.vib.on::before{background:#dc2626;border-color:#dc2626;color:#fff;opacity:1}
+.dc li.imp span{background:none;border-left-color:transparent;padding-left:0;color:#dc2626;font-weight:800;text-transform:uppercase}.dc li.imp .ck{border-color:#dc2626}
 .ln .n{font-size:12px;font-weight:600;width:20px;height:20px;border-radius:10px;background:var(--soft);color:var(--mut);display:grid;place-items:center;flex:none}
 input.tx{flex:1;border:0;background:none;font-size:16px;padding:10px 0;min-height:44px}
 input.tx:focus{outline:0}input.tx::placeholder{color:var(--mut);opacity:.6}
@@ -174,7 +178,7 @@ const isEmpty=o=>!Object.values(o.days||{}).some(d=>d.tasks?.length||d.blocks?.l
 function merge(a,b){const[n,o]=(a.updatedAt||0)>=(b.updatedAt||0)?[a,b]:[b,a],r=clean(n);
   for(const k in o.days){const x=o.days[k],y=r.days[k];if(!y){r.days[k]=x;continue}
     for(const t of x.tasks||[])if(t.text.trim()&&!y.tasks.some(u=>u.text.trim()===t.text.trim()))y.tasks.push(t);
-    y.goals=y.goals.map((g,i)=>g||x.goals?.[i]||'');if(x.gc&&!y.gc?.some(Boolean))y.gc=x.gc;if(x.gd&&!y.gd?.some(Boolean))y.gd=x.gd;for(const h in x.sn||{})if(!y.sn[h])y.sn[h]=x.sn[h];
+    y.goals=y.goals.map((g,i)=>g||x.goals?.[i]||'');if(x.gc&&!y.gc?.some(Boolean))y.gc=x.gc;if(x.gd&&!y.gd?.some(Boolean))y.gd=x.gd;if(x.gi&&!y.gi?.some(Boolean))y.gi=x.gi;for(const h in x.sn||{})if(!y.sn[h])y.sn[h]=x.sn[h];
     if(x.notes&&!y.notes.includes(x.notes))y.notes=y.notes?y.notes+'\n'+x.notes:x.notes;
     for(const bl of x.blocks||[])if(!y.blocks.some(z=>bl.start<z.start+z.len&&z.start<bl.start+bl.len))y.blocks.push(bl)}
   for(const p of o.projects)if(!r.projects.some(q=>q.id===p.id))r.projects.push(p);
@@ -274,7 +278,7 @@ function calView(){
   let cells='';
   for(let i=0;i<tot;i++){
     const d=new Date(y,m,1-off+i),k=iso(d),P=peek(k),gs=(P?.goals||[]).map((g,j)=>[g,j]).filter(([g])=>String(g||'').trim());
-    cells+=`<div class="dc ${d.getMonth()!==m?'out':''} ${k===t?'today':''}" data-open="${k}"><b>${d.getDate()}</b><ul>${gs.slice(0,5).map(([g,j])=>{const c=goalCol(k,P,j),dn=P.gd?.[j];return `<li class="${dn?'done':''} ${c?'cl':''}"><button class="ck" data-gk="${k}|${j}" aria-label="Cocher">${dn?'✓':''}</button><span style="--c:${c||'transparent'}">${esc(g)}</span></li>`}).join('')}</ul></div>`;
+    cells+=`<div class="dc ${d.getMonth()!==m?'out':''} ${k===t?'today':''}" data-open="${k}"><b>${d.getDate()}</b><ul>${gs.slice(0,5).map(([g,j])=>{const c=goalCol(k,P,j),dn=P.gd?.[j];return `<li class="${dn?'done':''} ${c?'cl':''} ${P.gi?.[j]?'imp':''}"><button class="ck" data-gk="${k}|${j}" aria-label="Cocher">${dn?'✓':''}</button><span style="--c:${c||'transparent'}">${esc(g)}</span></li>`}).join('')}</ul></div>`;
   }
   const title=cur.toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
   app.innerHTML=`<div class="top"><h1>${title}</h1><div class="nav"><button data-act="prev" aria-label="Mois précédent">‹</button><button data-act="today">Aujourd'hui</button><button data-act="next" aria-label="Mois suivant">›</button><button data-act="week">Semaine</button>${thBtn()}<button data-act="projects">Réglages</button></div></div><div class="syncst" style="font-size:12px;color:var(--mut);margin:-8px 0 10px">${esc(syncTxt)}</div>
@@ -295,7 +299,7 @@ function dayView(k){
   }
   app.innerHTML=`<div class="top">${sessionStorage.dayFrom==='w'?'<button data-act="toweek">‹ Semaine</button>':'<button data-act="back">‹ Mois</button>'}<h1>${title}</h1><div class="nav"><button data-act="dprev" aria-label="Jour précédent">‹</button><button data-act="dnext" aria-label="Jour suivant">›</button>${thBtn()}</div></div>
   <div class="day"><div>
-   <div class="card"><h2>Goals / Priorities</h2>${D.goals.map((g,i)=>{const dn=D.gd?.[i];return `<div class="ln ${dn?'done':''}"><span class="n">${i+1}</span><button class="ck" data-gck="${i}" aria-label="Cocher">${dn?'✓':''}</button><input class="tx" data-f="goal" data-i="${i}" value="${esc(g)}" list="subj" autocomplete="off" aria-label="Priorité ${i+1}"></div>`}).join('')}</div>
+   <div class="card"><h2>Goals / Priorities</h2>${D.goals.map((g,i)=>{const dn=D.gd?.[i];return `<div class="ln ${dn?'done':''}"><span class="n">${i+1}</span><button class="ck" data-gck="${i}" aria-label="Cocher">${dn?'✓':''}</button><input class="tx" data-f="goal" data-i="${i}" value="${esc(g)}" list="subj" autocomplete="off" aria-label="Priorité ${i+1}"><button class="vib ${D.gi?.[i]?'on':''}" data-gvi="${i}" aria-pressed="${!!D.gi?.[i]}" aria-label="Très important" title="Très important (vue mois)">!</button></div>`}).join('')}</div>
    <div class="card"><h2>Tasks Dump</h2><div id="tl">${D.tasks.map((t,i)=>`<div class="ln ${t.done?'done':''}"><button class="ck" data-tk="${i}" aria-label="Cocher">${t.done?'✓':''}</button><input class="tx" data-f="task" data-i="${i}" value="${esc(t.text)}" list="subj" autocomplete="off" aria-label="Tâche"><select class="pj" data-f="tproj" data-i="${i}" aria-label="Projet">${opts(t.proj)}</select><button class="x" data-del="${i}" aria-label="Supprimer">×</button></div>`).join('')}</div>
     <div class="row"><button data-act="addtask">+ Ajouter</button><button data-act="carry">Reporter à demain</button></div></div>
    <div class="card"><div class="nh"><h2>Notes / Reminders</h2><button class="fb" data-fmt="bold" aria-label="Gras" title="Gras (⌘B)"><b>B</b></button><button class="fb" data-fmt="italic" aria-label="Italique" title="Italique (⌘I)"><i>I</i></button><button class="fb" data-fmt="removeFormat" aria-label="Texte normal" title="Normal">Normal</button></div><div class="ned" id="ned" contenteditable="true" data-f="notes" role="textbox" aria-multiline="true" aria-label="Notes" data-ph="Sélectionnez du texte puis B ou I">${rich(D.notes)}</div></div>${subjDL()}
@@ -439,6 +443,7 @@ function openProjects(){
 document.addEventListener('click',e=>{
   const t=e.target.closest('button,[data-open],[data-slot]');if(!t)return;const a=t.dataset,k=curDay();
   if(a.gk){e.stopPropagation();const[dk,j]=a.gk.split('|');togGoal(day(dk),+j);save();route();return}
+  if(a.gvi!=null){const D=day(k),j=+a.gvi;D.gi=Array.from({length:D.goals.length},(_,i)=>!!D.gi?.[i]);D.gi[j]=!D.gi[j];save();dayView(k);return}
   if(a.gck!=null){togGoal(day(k),+a.gck);save();dayView(k);return}
   if(a.fmt){fmt(a.fmt);return}
   if(a.ccol!=null){openSubjColor(+a.ccol);return}
