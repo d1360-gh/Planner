@@ -102,19 +102,20 @@ textarea:focus{outline:0}
 .sw button.on{outline:2px solid var(--ink);outline-offset:2px}
 .pr{border-bottom:1px solid var(--line);padding:10px 0}
 .fab{position:fixed;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom));min-height:52px;padding:0 20px;border-radius:26px;background:var(--ink);color:var(--paper);border:0;font-weight:600;box-shadow:0 8px 24px rgb(0 0 0/.22);z-index:5}
-.board{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:12px;align-items:start}
+.board{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:12px;align-items:stretch;min-height:calc(100vh - var(--bt,110px));min-height:calc(100dvh - var(--bt,110px))}
+.wrap:has(>.board){padding-bottom:16px}
 .col{flex:0 0 max(150px,calc((100% - 60px) / 7));scroll-snap-align:start;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);display:flex;flex-direction:column}
 .ch{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 14px;border-bottom:1px solid var(--line)}
 .ch input{flex:1;border:0;background:none;font-weight:600;font-size:15px;min-height:40px}
 .ch input:focus{outline:0}
 .ch .cnt{font-size:12px;color:var(--mut)}
-.cb{padding:4px 12px}
+.cb{padding:4px 12px;flex:1 0 auto}
 .cn{border-top:1px solid var(--line);padding:10px 14px;background:var(--soft);border-radius:0 0 14px 14px}
 .ln textarea.bt{flex:1;min-width:0;min-height:0;resize:none;overflow:hidden;padding:11px 0;line-height:1.35;font-size:15px;overflow-wrap:break-word;hyphens:auto;-webkit-hyphens:auto;align-self:stretch}.cb .ln{gap:6px}.cb .x{width:20px}.ln:has(textarea.bt){align-items:flex-start}.ln:has(textarea.bt)>.ck{margin-top:11px}.ln:has(textarea.bt)>.x{min-height:44px}
 .ned .bl{padding-left:.95em;text-indent:-.95em}
-.cn textarea{min-height:60px;font-size:13px}
+.cn textarea{min-height:150px;font-size:13px}
 .cn span{font-size:11.5px;font-weight:600;color:var(--mut)}
-.addc{flex:0 0 max(150px,calc((100% - 60px) / 7));min-height:120px;border-style:dashed;box-shadow:none;background:none;color:var(--mut)}
+.addc{flex:0 0 max(150px,calc((100% - 60px) / 7));min-height:120px;align-self:start;border-style:dashed;box-shadow:none;background:none;color:var(--mut)}
 @media(max-width:900px){.col,.addc{flex-basis:260px}}
 .nag{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between;background:var(--accs);border:1px solid color-mix(in srgb,var(--acc) 25%,transparent);border-radius:12px;padding:10px 12px 10px 16px;margin-bottom:12px;font-size:14px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:10px 16px;border-radius:12px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:10}
@@ -317,11 +318,12 @@ function boardView(){
    <div class="ln"><button class="ghost" data-badd="${ci}" style="padding:0">+ Ajouter une tâche</button></div></div>
    <div class="cn"><span>Notes</span><textarea data-bn="${ci}" placeholder="Examen, format, durée…" aria-label="Notes de la colonne">${esc(c.note)}</textarea></div></section>`}).join('')}
    <button class="addc" data-act="addcol">+ Colonne</button></div>`;
-  growAll();
+  growAll();fitBoard();
 }
 const grow=el=>{el.style.height='auto';el.style.height=el.scrollHeight+'px'};
 const growAll=()=>document.querySelectorAll('textarea.bt').forEach(grow);
-addEventListener('resize',growAll);document.fonts?.ready.then(growAll);
+const fitBoard=()=>{const b=$('.board');if(b)b.style.setProperty('--bt',Math.round(b.getBoundingClientRect().top+scrollY+16)+'px')};
+addEventListener('resize',()=>{growAll();fitBoard()});document.fonts?.ready.then(growAll);
 
 function route(){const h=location.hash.slice(1);ov.hidden=true;$('#fab').hidden=h==='tasks';if(h==='tasks')boardView();else if(/^d-\d{4}-\d\d-\d\d$/.test(h))dayView(h.slice(2));else if(/^w-\d{4}-\d\d-\d\d$/.test(h))weekView(monday(h.slice(2)));else calView();}
 const curDay=()=>location.hash.replace(/^#[dw]-/,'');
